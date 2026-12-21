@@ -291,6 +291,7 @@ audio { display: block; max-width: 280px; margin: 2px 0 4px; }
   position: absolute; right: 24px; bottom: 96px; width: 44px; height: 44px; border-radius: 50%; border: 0;
   background: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; cursor: pointer; color: var(--text-2);
 }
+.jump-count { position: absolute; top: -6px; right: -6px; }
 
 /* ---------- composer ---------- */
 .composer { padding: 8px 12px 12px; }

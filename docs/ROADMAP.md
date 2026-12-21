@@ -42,6 +42,11 @@ downloaded signal-cli binary).
       compose service `signal-web-webhook`, port 8081) that accepts JSON/form/text and retries while
       the app is unreachable. Tested end to end against the fake, plus a manual curl through the
       real relay process
+- [x] **Thread stays pinned to the newest message** (2026-12-21, issue #1): pinning is now changed only
+      by the user's own scrolling, not worked out again on every render, and a `ResizeObserver` keeps the
+      thread pinned when the composer grows, the window or mobile keyboard resizes, or media loads.
+      Messages that arrive while you're scrolled up show a count on the jump-to-latest button. Checked in
+      the demo with Playwright (desktop, dark, mobile)
 
 ## P0: prove it against real Signal
 
@@ -109,7 +114,8 @@ downloaded signal-cli binary).
 - [ ] Poll voting and results; pinned messages; story replies (currently ignored)
 - [ ] Contact/profile editing (nicknames, own profile name and avatar)
 - [ ] Link previews when sending (fetch server-side, pass `previewUrl`/`previewTitle`)
-- [ ] Unread divider and "jump to first unread"; per-conversation drafts
+- [ ] Unread divider and "jump to first unread"; per-conversation drafts. Also: incoming messages are
+      marked read as soon as they arrive in the open thread, even while you're scrolled up and can't see them
 - [ ] Emoji picker (currently six quick reactions plus a prompt)
 - [ ] PWA manifest + Web Push so notifications work when the tab is closed
 
