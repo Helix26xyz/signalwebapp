@@ -64,6 +64,22 @@ and groups straight away. New messages start arriving from that moment on.
 On arm64 (Raspberry Pi etc.), set `target: jvm` in `docker-compose.yml`. The native signal-cli
 binary is x86_64 only.
 
+## Kubernetes
+
+The basic Kubernetes manifests are in [`k8s/signal-web.yaml`](k8s/signal-web.yaml). They create a
+single-replica app Deployment, a persistent volume claim for `/data`, and ClusterIP Services for
+the app and webhook relay. The relay is included as a separate Deployment, matching Compose.
+
+```bash
+kubectl apply -f k8s/signal-web.yaml
+kubectl port-forward svc/signal-web 8080:8080
+```
+
+Open http://localhost:8080 to link the device. Configure your own Ingress or other access method if
+needed. The app has no built-in authentication, and its persistent volume contains Signal keys and
+message history; protect and back it up. The webhook Service is cluster-internal by default; only
+expose it to trusted webhook senders.
+
 ### Adding another account
 
 Click your account avatar at the top right of the conversation list, choose **Link another account**,

@@ -78,6 +78,8 @@ const S = {
   msgs: new Map(),           // conv id -> array of messages sorted by sent_ts
   hasMore: new Map(),
   loadingOlder: false,
+  stickToBottom: true,       // keep the thread pinned to the newest message; only the user's own scrolling changes it
+  unseen: 0,                 // incoming messages that arrived while scrolled up (count on the jump button)
   replyTo: null,             // message
   editing: null,             // message
   files: [],                 // File objects waiting to be sent
@@ -291,6 +293,7 @@ async function openConversation(id, focusMsgId) {
     S.current = id;
     S.replyTo = S.editing = null;
     S.files = [];
+    S.stickToBottom = true; S.unseen = 0;
     renderComposerContext(); renderPendingFiles();
     $("input").value = "";
     autoGrow();
@@ -348,7 +351,6 @@ function renderThreadHeader() {
 function renderMessages({ scroll } = {}) {
   const box = $("messages");
   const list = S.msgs.get(S.current) || [];
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const prevHeight = box.scrollHeight, prevTop = box.scrollTop;
   const conv = S.convs.get(S.current) || {};
   const nodes = [];
@@ -369,7 +371,7 @@ function renderMessages({ scroll } = {}) {
   }
   $("message-items").replaceChildren(...nodes);
   $("load-more").hidden = !S.hasMore.get(S.current);
-  if (scroll === "bottom" || (scroll !== "keep-top" && atBottom)) box.scrollTop = box.scrollHeight;
+  if (scroll === "bottom" || (scroll !== "keep-top" && S.stickToBottom)) box.scrollTop = box.scrollHeight;
   else if (scroll === "keep-top") box.scrollTop = box.scrollHeight - prevHeight + prevTop;
   else box.scrollTop = prevTop;
   updateJumpBtn();
@@ -411,7 +413,6 @@ function messageEl(m, conv, { first, last, showStatus }) {
           const img = h("img", { src: attUrl(a), alt: a.caption || a.filename || "image", loading: "lazy" });
           if (a.width && a.height) { img.width = a.width; img.height = a.height; img.style.aspectRatio = `${a.width}/${a.height}`; }
           img.addEventListener("click", () => openLightbox(attUrl(a)));
-          img.addEventListener("load", () => { if (S.stickToBottom) $("messages").scrollTop = $("messages").scrollHeight; });
           grid.append(img);
         } else {
           grid.append(h("video", { src: attUrl(a), controls: true, preload: "metadata" }));
@@ -687,10 +688,9 @@ function renderTyping() {
   const typers = S.typing.get(S.current);
   const show = !!(typers && typers.size);
   const box = $("messages");
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   $("typing-row").hidden = !show;
   $("typing-who").textContent = show && S.convs.get(S.current)?.kind === "group" ? [...typers.values()].map((t) => t.name).join(", ") : "";
-  if (show && atBottom) box.scrollTop = box.scrollHeight;
+  if (show && S.stickToBottom) box.scrollTop = box.scrollHeight;
 }
 
 // ------------------------------------------------------------------ composer wiring
@@ -832,7 +832,10 @@ function updateJumpBtn() {
   const box = $("messages");
   const dist = box.scrollHeight - box.scrollTop - box.clientHeight;
   S.stickToBottom = dist < 80;
-  $("jump-btn").hidden = dist < 400;
+  if (S.stickToBottom) S.unseen = 0;
+  $("jump-btn").hidden = S.stickToBottom || (dist < 400 && !S.unseen);
+  $("jump-count").hidden = !S.unseen;
+  $("jump-count").textContent = S.unseen > 99 ? "99+" : S.unseen;
 }
 
 // ------------------------------------------------------------------ link screen
@@ -1091,6 +1094,7 @@ function handleEvent(ev) {
       const m = ev.message;
       const known = (S.msgs.get(m.conversation_id) || []).some((x) => x.id === m.id);
       if (upsertMessage(m) && m.conversation_id === S.current) {
+        if (!known && !m.outgoing && !S.stickToBottom) S.unseen++;
         if (!m.outgoing) { const t = S.typing.get(m.conversation_id); if (t && t.has(m.author)) { clearTimeout(t.get(m.author).timer); t.delete(m.author); renderThreadHeader(); } }
         renderMessages();
       }
@@ -1115,7 +1119,7 @@ function wire() {
   setIcon($("new-chat-close"), "close");
   setIcon($("webhook-close"), "close");
   setIcon($("lightbox-close"), "close");
-  setIcon($("jump-btn"), "down");
+  $("jump-btn").prepend(icon("down"));
   setIcon(document.querySelector(".empty-art"), "chat");
   document.querySelector(".fab-icon").replaceChildren(icon("chat"));
   renderNotifBtn();
@@ -1183,7 +1187,20 @@ function wire() {
   thread.addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; $("drop-overlay").hidden = true; if (S.current) addFiles([...e.dataTransfer.files]); });
 
   const box = $("messages");
-  box.addEventListener("scroll", () => { if (box.scrollTop < 200) loadOlder(); updateJumpBtn(); }, { passive: true });
+  // Anything that changes the thread's size without the user scrolling (composer growing, reply bar,
+  // mobile keyboard, window resize, images and videos loading) must not unpin it from the bottom.
+  // The browser also fires scroll events when a resize clamps scrollTop; those are not the user scrolling
+  // away, so a scroll that comes with a size change re-pins instead of unpinning.
+  let seen = { h: 0, c: 0 };
+  box.addEventListener("scroll", () => {
+    const resized = box.scrollHeight !== seen.h || box.clientHeight !== seen.c;
+    seen = { h: box.scrollHeight, c: box.clientHeight };
+    if (resized && S.stickToBottom) { box.scrollTop = box.scrollHeight; return; }
+    if (box.scrollTop < 200) loadOlder();
+    updateJumpBtn();
+  }, { passive: true });
+  const pin = new ResizeObserver(() => { if (S.stickToBottom) box.scrollTop = box.scrollHeight; });
+  pin.observe(box); pin.observe($("message-items"));
   $("jump-btn").addEventListener("click", () => { box.scrollTo({ top: box.scrollHeight, behavior: "smooth" }); });
   $("lightbox").addEventListener("click", () => { $("lightbox").hidden = true; });
 }
